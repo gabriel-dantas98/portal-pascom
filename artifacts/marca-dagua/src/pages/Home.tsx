@@ -9,6 +9,21 @@ import {
 import { useWatermark, Position, FILTERS, FilterId } from "@/hooks/use-watermark";
 import { fileToImage } from "@/lib/utils";
 import { cn } from "@/lib/utils";
+import logoColorido from "@assets/pascom_logo_colorido_1773623927342.png";
+import logoBranco from "@assets/pascom_logo_branco_1773623930112.png";
+import logoPreto from "@assets/pascom_logo_preto_1773623934021.png";
+
+const PRESETS = [
+  { id: "colorido", label: "Colorido", src: logoColorido, bg: "bg-white" },
+  { id: "branco",   label: "Branco",   src: logoBranco,   bg: "bg-slate-700" },
+  { id: "preto",    label: "Preto",    src: logoPreto,    bg: "bg-white" },
+] as const;
+
+async function urlToFile(url: string, filename: string): Promise<File> {
+  const res = await fetch(url);
+  const blob = await res.blob();
+  return new File([blob], filename, { type: blob.type || "image/png" });
+}
 
 type StepId = "fotos" | "filtros" | "marca" | "ajustes" | "preview";
 
@@ -80,7 +95,20 @@ export default function Home() {
   } = useWatermark();
 
   const [openStep, setOpenStep] = useState<StepId>("fotos");
+  const [selectedPreset, setSelectedPreset] = useState<string | null>(null);
+  const [loadingPreset, setLoadingPreset] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  const applyPreset = useCallback(async (preset: typeof PRESETS[number]) => {
+    setLoadingPreset(preset.id);
+    try {
+      const file = await urlToFile(preset.src, `pascom_logo_${preset.id}.png`);
+      updateConfig({ watermarkImage: file });
+      setSelectedPreset(preset.id);
+    } finally {
+      setLoadingPreset(null);
+    }
+  }, [updateConfig]);
 
   // Re-draw when preview step is open AND any relevant state changes.
   // Delay allows the accordion animation to finish and canvas to mount in DOM.
@@ -97,7 +125,10 @@ export default function Home() {
 
   const onDropPhotos = useCallback((f: File[]) => { addPhotos(f); }, [addPhotos]);
   const onDropWatermark = useCallback((f: File[]) => {
-    if (f.length > 0) updateConfig({ watermarkImage: f[0] });
+    if (f.length > 0) {
+      updateConfig({ watermarkImage: f[0] });
+      setSelectedPreset(null);
+    }
   }, [updateConfig]);
 
   const { getRootProps: getPhotoProps, getInputProps: getPhotoInputProps, isDragActive: isDragPhoto } = useDropzone({
@@ -259,38 +290,90 @@ export default function Home() {
           done={!!config.watermarkImage}
           badge={config.watermarkImage ? "✓" : "opcional"}
         >
+          {/* Presets */}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+              Sugestões de Logo PASCOM
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {PRESETS.map((preset) => {
+                const isSelected = selectedPreset === preset.id && !!config.watermarkImage;
+                const isLoading = loadingPreset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    onClick={() => applyPreset(preset)}
+                    disabled={isLoading}
+                    className={cn(
+                      "flex flex-col rounded-2xl border-2 overflow-hidden transition-all active:scale-95",
+                      isSelected
+                        ? "border-primary shadow-md shadow-primary/20"
+                        : "border-border hover:border-primary/40"
+                    )}
+                  >
+                    <div className={cn("w-full flex items-center justify-center p-3 relative", preset.bg)} style={{ aspectRatio: "1/1" }}>
+                      {isLoading ? (
+                        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                      ) : (
+                        <img src={preset.src} alt={preset.label} className="w-full h-full object-contain" />
+                      )}
+                      {isSelected && (
+                        <div className="absolute top-1 right-1 w-5 h-5 bg-primary rounded-full flex items-center justify-center">
+                          <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                          </svg>
+                        </div>
+                      )}
+                    </div>
+                    <div className={cn("py-1.5 text-center text-[11px] font-semibold", isSelected ? "bg-primary/5 text-primary" : "bg-background text-muted-foreground")}>
+                      {preset.label}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Divider */}
+          <div className="flex items-center gap-3">
+            <div className="flex-1 h-px bg-border" />
+            <span className="text-xs text-muted-foreground">ou envie a sua</span>
+            <div className="flex-1 h-px bg-border" />
+          </div>
+
+          {/* Custom upload */}
           <div
             {...getWmProps()}
             className={cn(
               "border-2 border-dashed rounded-2xl cursor-pointer transition-all active:scale-[0.98] overflow-hidden",
               isDragWm ? "border-primary bg-primary/5" : "border-border bg-muted/30",
-              config.watermarkImage ? "border-solid" : ""
+              config.watermarkImage && !selectedPreset ? "border-solid" : ""
             )}
           >
             <input {...getWmInputProps()} />
-            {config.watermarkImage ? (
-              <div className="relative flex items-center justify-center p-4" style={{ minHeight: 100 }}>
+            {config.watermarkImage && !selectedPreset ? (
+              <div className="relative flex items-center justify-center p-4" style={{ minHeight: 80 }}>
                 <img
                   src={URL.createObjectURL(config.watermarkImage)}
                   alt="Watermark"
-                  className="max-h-24 max-w-full object-contain drop-shadow"
+                  className="max-h-20 max-w-full object-contain drop-shadow"
                 />
                 <div className="absolute inset-0 bg-background/70 opacity-0 active:opacity-100 flex items-center justify-center transition-opacity rounded-2xl">
                   <span className="text-sm font-semibold">Trocar imagem</span>
                 </div>
               </div>
             ) : (
-              <div className="p-6 text-center">
-                <ImageIcon className="w-10 h-10 mx-auto mb-3 text-muted-foreground" />
-                <p className="font-semibold text-sm text-foreground">Toque para enviar logo</p>
-                <p className="text-xs text-muted-foreground mt-1">PNG, SVG ou JPG · Opcional</p>
+              <div className="p-4 text-center">
+                <UploadCloud className="w-7 h-7 mx-auto mb-2 text-muted-foreground" />
+                <p className="text-xs font-medium text-foreground">Toque para enviar logo personalizada</p>
+                <p className="text-[10px] text-muted-foreground mt-0.5">PNG, SVG ou JPG</p>
               </div>
             )}
           </div>
 
           {config.watermarkImage && (
             <button
-              onClick={() => updateConfig({ watermarkImage: null })}
+              onClick={() => { updateConfig({ watermarkImage: null }); setSelectedPreset(null); }}
               className="w-full text-xs text-destructive font-medium py-2 active:opacity-70"
             >
               Remover marca d'água
