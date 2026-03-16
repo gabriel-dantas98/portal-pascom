@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "zSOVZlBR7ml4KKaA4aGUv"
+uri = "file://README.md"
+type = "text"
+title = "PASCOM — Editor de Fotos · README completo"
