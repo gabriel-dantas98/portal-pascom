@@ -3,26 +3,75 @@ import { useDropzone } from "react-dropzone";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   UploadCloud, Image as ImageIcon, Download, Trash2,
-  Loader2, ChevronDown, ChevronUp, Droplets, SlidersHorizontal, Eye
+  Loader2, ChevronDown, ChevronUp, Droplets,
+  SlidersHorizontal, Eye, Sparkles,
 } from "lucide-react";
-import { useWatermark, Position } from "@/hooks/use-watermark";
+import { useWatermark, Position, FILTERS, FilterId } from "@/hooks/use-watermark";
+import { fileToImage } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 
-type StepId = "fotos" | "marca" | "ajustes" | "preview";
+type StepId = "fotos" | "filtros" | "marca" | "ajustes" | "preview";
 
-const STEPS: { id: StepId; label: string; icon: React.ReactNode }[] = [
-  { id: "fotos",   label: "1. Suas Fotos",      icon: <ImageIcon className="w-4 h-4" /> },
-  { id: "marca",   label: "2. Marca D'Água",    icon: <Droplets className="w-4 h-4" /> },
-  { id: "ajustes", label: "3. Ajustes",          icon: <SlidersHorizontal className="w-4 h-4" /> },
-  { id: "preview", label: "4. Pré-visualização", icon: <Eye className="w-4 h-4" /> },
+const positions: { id: Position; label: string }[] = [
+  { id: "top-left",     label: "↖ Sup. Esq."  },
+  { id: "top-right",    label: "↗ Sup. Dir."  },
+  { id: "bottom-left",  label: "↙ Inf. Esq."  },
+  { id: "bottom-right", label: "↘ Inf. Dir."  },
 ];
 
-const positions: { id: Position; label: string; gridArea: string }[] = [
-  { id: "top-left",     label: "↖ Sup. Esq.",  gridArea: "top-left" },
-  { id: "top-right",    label: "↗ Sup. Dir.",  gridArea: "top-right" },
-  { id: "bottom-left",  label: "↙ Inf. Esq.",  gridArea: "bottom-left" },
-  { id: "bottom-right", label: "↘ Inf. Dir.",  gridArea: "bottom-right" },
-];
+/** Renders a small thumbnail with the filter applied via Canvas */
+function FilterThumb({ file, filterId }: { file: File; filterId: FilterId }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    fileToImage(file).then((img) => {
+      // Draw at low res for thumbnail speed
+      const W = 120, H = Math.round(img.height / img.width * 120);
+      canvas.width = W; canvas.height = H;
+      ctx.drawImage(img, 0, 0, W, H);
+
+      // Apply pixel filter
+      if (filterId !== 'original') {
+        const d = ctx.getImageData(0, 0, W, H);
+        const px = d.data;
+        for (let i = 0; i < px.length; i += 4) {
+          let r = px[i], g = px[i + 1], b = px[i + 2];
+          if (filterId === 'dourado') {
+            r = Math.min(255, r * 1.15 + 20);
+            g = Math.min(255, g * 1.05 + 8);
+            b = Math.max(0, b * 0.82 - 10);
+          } else if (filterId === 'suave') {
+            const gr = 0.299 * r + 0.587 * g + 0.114 * b;
+            r = Math.min(255, r * 0.75 + gr * 0.25 + 25);
+            g = Math.min(255, g * 0.75 + gr * 0.25 + 25);
+            b = Math.min(255, b * 0.75 + gr * 0.25 + 28);
+          } else if (filterId === 'sepia') {
+            const nr = Math.min(255, r * 0.393 + g * 0.769 + b * 0.189);
+            const ng = Math.min(255, r * 0.349 + g * 0.686 + b * 0.168);
+            const nb = Math.min(255, r * 0.272 + g * 0.534 + b * 0.131);
+            r = nr; g = ng; b = nb;
+          } else if (filterId === 'pb') {
+            const lum = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+            r = g = b = lum;
+          } else if (filterId === 'fosco') {
+            r = Math.min(255, r * 0.85 + 30);
+            g = Math.min(255, g * 0.85 + 28);
+            b = Math.min(255, b * 0.88 + 35);
+          }
+          px[i] = r; px[i + 1] = g; px[i + 2] = b;
+        }
+        ctx.putImageData(d, 0, 0);
+      }
+    });
+  }, [file, filterId]);
+
+  return <canvas ref={canvasRef} className="w-full h-full object-cover" />;
+}
 
 export default function Home() {
   const {
@@ -34,7 +83,7 @@ export default function Home() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    if (photos.length > 0 && config.watermarkImage && canvasRef.current) {
+    if (photos.length > 0 && canvasRef.current) {
       drawWatermark(canvasRef.current, photos[0], config.watermarkImage, config);
     }
   }, [photos, config, drawWatermark]);
@@ -55,22 +104,24 @@ export default function Home() {
     maxFiles: 1,
   });
 
-  const canDownload = photos.length > 0 && !!config.watermarkImage;
-
+  const canDownload = photos.length > 0;
   const toggle = (id: StepId) => setOpenStep(prev => prev === id ? "fotos" : id);
 
   return (
     <div className="min-h-screen bg-background flex flex-col" style={{ paddingBottom: "88px" }}>
 
       {/* Header */}
-      <header className="sticky top-0 z-20 bg-background/90 backdrop-blur-md border-b border-border">
+      <header className="sticky top-0 z-20 bg-background/95 backdrop-blur-md border-b border-border">
         <div className="flex items-center gap-3 px-4 h-14 max-w-2xl mx-auto w-full">
           <div className="w-8 h-8 bg-primary/10 rounded-lg flex items-center justify-center text-primary flex-shrink-0">
             <Droplets className="w-5 h-5" />
           </div>
-          <h1 className="text-base font-bold text-foreground flex-1">Marca D'Água</h1>
+          <div className="flex-1 min-w-0">
+            <p className="text-base font-bold text-foreground leading-tight truncate">PASCOM</p>
+            <p className="text-[10px] text-muted-foreground leading-tight">Editor de Fotos</p>
+          </div>
           {photos.length > 0 && (
-            <span className="text-xs text-muted-foreground bg-muted px-2 py-1 rounded-full">
+            <span className="text-xs text-muted-foreground bg-muted px-2 py-1 rounded-full flex-shrink-0">
               {photos.length} foto{photos.length !== 1 ? "s" : ""}
             </span>
           )}
@@ -80,15 +131,11 @@ export default function Home() {
       {/* Accordion Steps */}
       <div className="flex-1 max-w-2xl mx-auto w-full px-3 py-3 space-y-2">
 
-        {/* STEP 1 — Fotos */}
+        {/* ─── STEP 1 — Fotos ─── */}
         <Step
-          id="fotos"
-          open={openStep === "fotos"}
-          onToggle={() => toggle("fotos")}
-          icon={<ImageIcon className="w-4 h-4" />}
-          label="Suas Fotos"
-          badge={photos.length > 0 ? `${photos.length}` : undefined}
-          done={photos.length > 0}
+          id="fotos" open={openStep === "fotos"} onToggle={() => toggle("fotos")}
+          icon={<ImageIcon className="w-4 h-4" />} label="Suas Fotos"
+          badge={photos.length > 0 ? `${photos.length}` : undefined} done={photos.length > 0}
         >
           <div
             {...getPhotoProps()}
@@ -106,10 +153,8 @@ export default function Home() {
           <AnimatePresence>
             {photos.length > 0 && (
               <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                className="overflow-hidden"
+                initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }} className="overflow-hidden"
               >
                 <div className="flex items-center justify-between pt-3 pb-1">
                   <span className="text-xs text-muted-foreground font-medium">
@@ -125,18 +170,12 @@ export default function Home() {
                 <div className="grid grid-cols-4 gap-2 mt-1">
                   {photos.map((photo, index) => (
                     <motion.div
-                      key={`${photo.name}-${index}`}
-                      layout
-                      initial={{ opacity: 0, scale: 0.8 }}
-                      animate={{ opacity: 1, scale: 1 }}
+                      key={`${photo.name}-${index}`} layout
+                      initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.8 }}
                       className="relative aspect-square rounded-xl overflow-hidden bg-muted"
                     >
-                      <img
-                        src={URL.createObjectURL(photo)}
-                        alt={photo.name}
-                        className="w-full h-full object-cover"
-                      />
+                      <img src={URL.createObjectURL(photo)} alt={photo.name} className="w-full h-full object-cover" />
                       <button
                         onClick={() => removePhoto(index)}
                         className="absolute top-1 right-1 w-6 h-6 bg-black/60 text-white rounded-full flex items-center justify-center"
@@ -151,15 +190,67 @@ export default function Home() {
           </AnimatePresence>
         </Step>
 
-        {/* STEP 2 — Marca */}
+        {/* ─── STEP 2 — Filtros ─── */}
         <Step
-          id="marca"
-          open={openStep === "marca"}
-          onToggle={() => toggle("marca")}
-          icon={<Droplets className="w-4 h-4" />}
-          label="Marca D'Água"
+          id="filtros" open={openStep === "filtros"} onToggle={() => toggle("filtros")}
+          icon={<Sparkles className="w-4 h-4" />} label="Filtro de Foto"
+          badge={config.filter !== 'original' ? FILTERS.find(f => f.id === config.filter)?.label : undefined}
+          done={config.filter !== 'original'}
+        >
+          {photos.length === 0 ? (
+            <div className="text-center py-6 text-muted-foreground">
+              <ImageIcon className="w-8 h-8 mx-auto mb-2 opacity-30" />
+              <p className="text-sm">Adicione fotos primeiro para ver os filtros</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-2">
+              {FILTERS.map((f) => {
+                const selected = config.filter === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    onClick={() => updateConfig({ filter: f.id })}
+                    className={cn(
+                      "flex flex-col rounded-2xl overflow-hidden border-2 transition-all active:scale-95",
+                      selected ? "border-primary shadow-md shadow-primary/20" : "border-border"
+                    )}
+                  >
+                    {/* Thumbnail */}
+                    <div className="aspect-square w-full overflow-hidden bg-muted relative">
+                      <FilterThumb file={photos[0]} filterId={f.id} />
+                      {selected && (
+                        <div className="absolute inset-0 flex items-end justify-end p-1">
+                          <div className="w-5 h-5 bg-primary rounded-full flex items-center justify-center">
+                            <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    {/* Label */}
+                    <div className={cn(
+                      "px-1 py-1.5 text-center",
+                      selected ? "bg-primary/5" : "bg-background"
+                    )}>
+                      <p className={cn("text-[11px] font-semibold leading-tight", selected ? "text-primary" : "text-foreground")}>
+                        {f.emoji} {f.label}
+                      </p>
+                      <p className="text-[9px] text-muted-foreground mt-0.5 leading-tight">{f.description}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </Step>
+
+        {/* ─── STEP 3 — Marca D'Água ─── */}
+        <Step
+          id="marca" open={openStep === "marca"} onToggle={() => toggle("marca")}
+          icon={<Droplets className="w-4 h-4" />} label="Marca D'Água"
           done={!!config.watermarkImage}
-          badge={config.watermarkImage ? "✓" : undefined}
+          badge={config.watermarkImage ? "✓" : "opcional"}
         >
           <div
             {...getWmProps()}
@@ -185,92 +276,102 @@ export default function Home() {
               <div className="p-6 text-center">
                 <ImageIcon className="w-10 h-10 mx-auto mb-3 text-muted-foreground" />
                 <p className="font-semibold text-sm text-foreground">Toque para enviar logo</p>
-                <p className="text-xs text-muted-foreground mt-1">PNG, SVG ou JPG</p>
+                <p className="text-xs text-muted-foreground mt-1">PNG, SVG ou JPG · Opcional</p>
               </div>
             )}
           </div>
+
+          {config.watermarkImage && (
+            <button
+              onClick={() => updateConfig({ watermarkImage: null })}
+              className="w-full text-xs text-destructive font-medium py-2 active:opacity-70"
+            >
+              Remover marca d'água
+            </button>
+          )}
         </Step>
 
-        {/* STEP 3 — Ajustes */}
+        {/* ─── STEP 4 — Ajustes ─── */}
         <Step
-          id="ajustes"
-          open={openStep === "ajustes"}
-          onToggle={() => toggle("ajustes")}
-          icon={<SlidersHorizontal className="w-4 h-4" />}
-          label="Posição e Ajustes"
+          id="ajustes" open={openStep === "ajustes"} onToggle={() => toggle("ajustes")}
+          icon={<SlidersHorizontal className="w-4 h-4" />} label="Posição e Ajustes"
           done={false}
         >
-          {/* Position */}
-          <div className="space-y-2 mb-5">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Posição</p>
-            <div className="grid grid-cols-2 gap-2">
-              {positions.map((pos) => (
-                <button
-                  key={pos.id}
-                  onClick={() => updateConfig({ position: pos.id })}
-                  className={cn(
-                    "h-14 rounded-2xl border-2 font-medium text-sm transition-all active:scale-95",
-                    config.position === pos.id
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-border bg-background text-muted-foreground"
-                  )}
-                >
-                  {pos.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          {config.watermarkImage ? (
+            <>
+              {/* Position */}
+              <div className="space-y-2 mb-5">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Posição da Marca</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {positions.map((pos) => (
+                    <button
+                      key={pos.id}
+                      onClick={() => updateConfig({ position: pos.id })}
+                      className={cn(
+                        "h-14 rounded-2xl border-2 font-medium text-sm transition-all active:scale-95",
+                        config.position === pos.id
+                          ? "border-primary bg-primary/10 text-primary"
+                          : "border-border bg-background text-muted-foreground"
+                      )}
+                    >
+                      {pos.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-          {/* Opacity */}
-          <div className="space-y-3 mb-5">
-            <div className="flex justify-between items-center">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Opacidade</p>
-              <span className="text-sm font-bold text-primary">{Math.round(config.opacity * 100)}%</span>
-            </div>
-            <input
-              type="range"
-              min="0" max="1" step="0.05"
-              value={config.opacity}
-              onChange={(e) => updateConfig({ opacity: parseFloat(e.target.value) })}
-              className="w-full h-2 accent-primary"
-            />
-          </div>
+              <div className="space-y-3 mb-5">
+                <div className="flex justify-between items-center">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Opacidade</p>
+                  <span className="text-sm font-bold text-primary">{Math.round(config.opacity * 100)}%</span>
+                </div>
+                <input type="range" min="0" max="1" step="0.05" value={config.opacity}
+                  onChange={(e) => updateConfig({ opacity: parseFloat(e.target.value) })}
+                  className="w-full h-2 accent-primary" />
+              </div>
 
-          {/* Size */}
-          <div className="space-y-3">
-            <div className="flex justify-between items-center">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Tamanho</p>
-              <span className="text-sm font-bold text-primary">{Math.round(config.sizeRatio * 100)}%</span>
+              <div className="space-y-3">
+                <div className="flex justify-between items-center">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Tamanho</p>
+                  <span className="text-sm font-bold text-primary">{Math.round(config.sizeRatio * 100)}%</span>
+                </div>
+                <input type="range" min="0.05" max="0.5" step="0.01" value={config.sizeRatio}
+                  onChange={(e) => updateConfig({ sizeRatio: parseFloat(e.target.value) })}
+                  className="w-full h-2 accent-primary" />
+              </div>
+            </>
+          ) : (
+            <div className="text-center py-6 text-muted-foreground">
+              <Droplets className="w-8 h-8 mx-auto mb-2 opacity-30" />
+              <p className="text-sm">Adicione uma marca d'água para configurar os ajustes</p>
             </div>
-            <input
-              type="range"
-              min="0.05" max="0.5" step="0.01"
-              value={config.sizeRatio}
-              onChange={(e) => updateConfig({ sizeRatio: parseFloat(e.target.value) })}
-              className="w-full h-2 accent-primary"
-            />
-          </div>
+          )}
         </Step>
 
-        {/* STEP 4 — Preview */}
+        {/* ─── STEP 5 — Preview ─── */}
         <Step
-          id="preview"
-          open={openStep === "preview"}
-          onToggle={() => toggle("preview")}
-          icon={<Eye className="w-4 h-4" />}
-          label="Pré-visualização"
+          id="preview" open={openStep === "preview"} onToggle={() => toggle("preview")}
+          icon={<Eye className="w-4 h-4" />} label="Pré-visualização"
           done={false}
         >
-          <div className="w-full rounded-2xl bg-muted/50 border border-border overflow-hidden flex items-center justify-center" style={{ minHeight: 200 }}>
-            {photos.length === 0 || !config.watermarkImage ? (
+          <div
+            className="w-full rounded-2xl bg-muted/50 border border-border overflow-hidden flex items-center justify-center"
+            style={{ minHeight: 200 }}
+          >
+            {photos.length === 0 ? (
               <div className="text-center p-8 text-muted-foreground">
                 <ImageIcon className="w-10 h-10 mx-auto mb-2 opacity-20" />
-                <p className="text-sm">Adicione fotos e a logomarca para ver a prévia</p>
+                <p className="text-sm">Adicione fotos para ver a prévia</p>
               </div>
             ) : (
               <canvas ref={canvasRef} className="max-w-full max-h-full object-contain" />
             )}
           </div>
+          {photos.length > 0 && (
+            <p className="text-[10px] text-muted-foreground text-center pt-1">
+              Pré-visualização da primeira foto
+            </p>
+          )}
         </Step>
 
       </div>
@@ -288,16 +389,13 @@ export default function Home() {
           )}
         >
           {isProcessing ? (
-            <>
-              <Loader2 className="w-5 h-5 animate-spin" />
-              {processStatus || "Processando..."}
-            </>
+            <><Loader2 className="w-5 h-5 animate-spin" />{processStatus || "Processando..."}</>
           ) : (
             <>
               <Download className="w-5 h-5" />
               {canDownload
-                ? `Aplicar e Baixar${photos.length > 1 ? ` ${photos.length} Fotos` : ""}`
-                : "Adicione fotos e logomarca"}
+                ? `Exportar${photos.length > 1 ? ` ${photos.length} Fotos` : " Foto"}`
+                : "Adicione fotos para começar"}
             </>
           )}
         </button>
@@ -307,25 +405,20 @@ export default function Home() {
       <AnimatePresence>
         {isProcessing && (
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 backdrop-blur-sm"
           >
             <motion.div
-              initial={{ y: 80, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 80, opacity: 0 }}
+              initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }}
               className="bg-card border border-border rounded-t-3xl w-full max-w-2xl p-8 text-center space-y-5"
             >
               <div className="relative w-16 h-16 mx-auto flex items-center justify-center">
                 <div className="absolute inset-0 border-4 border-primary/20 rounded-full" />
                 <motion.div
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 1.2, repeat: Infinity, ease: "linear" }}
+                  animate={{ rotate: 360 }} transition={{ duration: 1.2, repeat: Infinity, ease: "linear" }}
                   className="absolute inset-0 border-4 border-primary border-t-transparent rounded-full"
                 />
-                <ImageIcon className="w-6 h-6 text-primary" />
+                <Sparkles className="w-6 h-6 text-primary" />
               </div>
               <div>
                 <p className="font-bold text-lg text-foreground">Processando imagens</p>
@@ -334,8 +427,7 @@ export default function Home() {
               <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
                 <motion.div
                   className="h-full bg-primary rounded-full"
-                  initial={{ width: "0%" }}
-                  animate={{ width: "100%" }}
+                  initial={{ width: "0%" }} animate={{ width: "100%" }}
                   transition={{ duration: photos.length * 0.6, ease: "linear" }}
                 />
               </div>
@@ -348,9 +440,9 @@ export default function Home() {
   );
 }
 
-/* ─── Step accordion component ─── */
+/* ─── Accordion Step ─── */
 function Step({
-  id, open, onToggle, icon, label, badge, done, children,
+  open, onToggle, icon, label, badge, done, children,
 }: {
   id: StepId;
   open: boolean;
@@ -384,11 +476,9 @@ function Step({
             {badge}
           </span>
         )}
-        {open ? (
-          <ChevronUp className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-        ) : (
-          <ChevronDown className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-        )}
+        {open
+          ? <ChevronUp className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+          : <ChevronDown className="w-4 h-4 text-muted-foreground flex-shrink-0" />}
       </button>
 
       <AnimatePresence initial={false}>
@@ -401,9 +491,7 @@ function Step({
             transition={{ duration: 0.22, ease: "easeInOut" }}
             className="overflow-hidden"
           >
-            <div className="px-4 pb-5 space-y-3">
-              {children}
-            </div>
+            <div className="px-4 pb-5 space-y-3">{children}</div>
           </motion.div>
         )}
       </AnimatePresence>
