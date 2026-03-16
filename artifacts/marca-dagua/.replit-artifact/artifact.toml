@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Marca D'Água"
+version = "1.0.0"
+id = "artifacts/marca-dagua"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+localPort = 26052
+name = "web"
+paths = ["/"]
+
+[services.development]
+run = "pnpm --filter @workspace/marca-dagua run dev"
+
+[services.env]
+PORT = "26052"
+BASE_PATH = "/"
+
+[services.production]
+build = ["pnpm", "--filter", "@workspace/marca-dagua", "run", "build"]
+publicDir = "artifacts/marca-dagua/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"

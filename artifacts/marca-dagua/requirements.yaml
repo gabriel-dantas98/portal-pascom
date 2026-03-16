@@ -1,0 +1,10 @@
+packages:
+  "framer-motion": "Smooth animations for UI elements and transitions"
+  "react-dropzone": "Handling drag and drop file uploads gracefully"
+  "lucide-react": "Beautiful vector icons for the UI"
+  "clsx": "Utility for constructing className strings conditionally"
+  "tailwind-merge": "Utility function to efficiently merge Tailwind CSS classes"
+
+notes:
+  - No backend required; all image processing runs natively in the browser via HTML Canvas API.
+  - Downloading multiple files is handled via sequential anchor tag clicks with a delay, as requested by the specification.
