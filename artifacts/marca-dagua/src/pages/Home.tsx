@@ -82,11 +82,18 @@ export default function Home() {
   const [openStep, setOpenStep] = useState<StepId>("fotos");
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
+  // Re-draw when preview step is open AND any relevant state changes.
+  // Delay allows the accordion animation to finish and canvas to mount in DOM.
   useEffect(() => {
-    if (photos.length > 0 && canvasRef.current) {
-      drawWatermark(canvasRef.current, photos[0], config.watermarkImage, config);
-    }
-  }, [photos, config, drawWatermark]);
+    if (openStep !== "preview") return;
+    if (photos.length === 0) return;
+    const timer = setTimeout(() => {
+      if (canvasRef.current) {
+        drawWatermark(canvasRef.current, photos[0], config.watermarkImage, config);
+      }
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [photos, config, drawWatermark, openStep]);
 
   const onDropPhotos = useCallback((f: File[]) => { addPhotos(f); }, [addPhotos]);
   const onDropWatermark = useCallback((f: File[]) => {
@@ -356,7 +363,7 @@ export default function Home() {
         >
           <div
             className="w-full rounded-2xl bg-muted/50 border border-border overflow-hidden flex items-center justify-center"
-            style={{ minHeight: 200 }}
+            style={{ minHeight: 200, maxHeight: 400 }}
           >
             {photos.length === 0 ? (
               <div className="text-center p-8 text-muted-foreground">
@@ -364,7 +371,7 @@ export default function Home() {
                 <p className="text-sm">Adicione fotos para ver a prévia</p>
               </div>
             ) : (
-              <canvas ref={canvasRef} className="max-w-full max-h-full object-contain" />
+              <canvas ref={canvasRef} style={{ maxWidth: "100%", maxHeight: 400, display: "block" }} />
             )}
           </div>
           {photos.length > 0 && (
