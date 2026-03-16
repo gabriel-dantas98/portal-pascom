@@ -53,7 +53,7 @@ Ao final, o usuário exporta as fotos (com filtro e/ou marca d'água gravados no
 
 ### Ajustes Finos
 - **Posição**: 4 cantos (Superior Esq., Superior Dir., Inferior Esq., Inferior Dir.)
-- **Opacidade**: 0% a 100%, slider com incremento de 5%
+- **Transparência**: 0% a 100%, slider com incremento de 5%
 - **Tamanho**: 5% a 50% da largura da foto, slider com incremento de 1%
 
 ### Pré-visualização
@@ -438,7 +438,7 @@ Os mesmos algoritmos são executados tanto nas **miniaturas de seleção** (`Fil
 
 | Configuração | Padrão | Range |
 |---|---|---|
-| Opacidade | 80% | 0% a 100% |
+| Transparência | 80% | 0% a 100% |
 | Tamanho | 20% da largura | 5% a 50% |
 | Posição | Inferior Direito | 4 cantos |
 | Margem | 3% da largura | Fixo |

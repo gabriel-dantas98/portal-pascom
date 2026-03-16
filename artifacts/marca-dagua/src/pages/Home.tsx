@@ -412,7 +412,7 @@ export default function Home() {
 
               <div className="space-y-3 mb-5">
                 <div className="flex justify-between items-center">
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Opacidade</p>
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Transparência</p>
                   <span className="text-sm font-bold text-primary">{Math.round(config.opacity * 100)}%</span>
                 </div>
                 <input type="range" min="0" max="1" step="0.05" value={config.opacity}
